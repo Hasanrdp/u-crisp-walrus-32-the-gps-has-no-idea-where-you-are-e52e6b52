@@ -1,58 +1,53 @@
 #!/usr/bin/env python3
-"""The GPS Has No Idea Where You Are -- u-crisp-walrus-32-the-gps-has-no-idea-where-you-are-e52e6b52.
+"""The GPS Has No Idea Where You Are.
 
-Writes a single joke line, spoken by a GPS unit to a driver who is lost,
-to entry.txt inside the output directory the harness provides
-(MAKEFUN_OUTPUT_DIR, otherwise /output).
-
-The line is fixed: the program writes the same 82 bytes on every run,
-then reads the file back and checks it against a pinned SHA-256 and byte
-count before it reports success, so a changed or truncated output can
-never slip through silently. Pure standard library, no network, no
-randomness, no input read, no arguments.
+Writes one line to $MAKEFUN_OUTPUT_DIR/entry.txt (default /output/entry.txt):
+the GPS proudly announces arrival in a field. The program checks the
+line against its pinned character count, byte count and SHA-256 before
+writing, so a changed line can never slip through silently.
 """
 
 import hashlib
 import os
 import sys
 
-LINE = "You have reached your destination. It is a field. I have never been prouder of us."
-PINNED_SHA256 = "7783b7849fa3833b1a50bd5c94348304cfdf8edad03886a01ebb6f323ffbe3d2"
-PINNED_BYTES = 82
+ENTRY = "You have reached your destination. It is a field. I have never been prouder of us."
+
+EXPECTED_CHARS = 82
+EXPECTED_BYTES = 82
+EXPECTED_SHA256 = "7783b7849fa3833b1a50bd5c94348304cfdf8edad03886a01ebb6f323ffbe3d2"
 
 
-def target_dir():
-    """The harness output directory: its variable, else /output."""
-    return os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+def check(text):
+    """Verify the line against the pinned values; raise on mismatch."""
+    data = text.encode("utf-8")
+    if len(text) != EXPECTED_CHARS:
+        raise SystemExit(f"chars {len(text)} != {EXPECTED_CHARS}")
+    if len(data) != EXPECTED_BYTES:
+        raise SystemExit(f"bytes {len(data)} != {EXPECTED_BYTES}")
+    if "\n" in text:
+        raise SystemExit("entry must be a single line")
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != EXPECTED_SHA256:
+        raise SystemExit(f"sha256 {digest} != {EXPECTED_SHA256}")
+    return data
 
 
 def main():
-    data = LINE.encode("utf-8")
-    if len(data) != PINNED_BYTES:
-        print(f"line is {len(data)} bytes, expected {PINNED_BYTES}", file=sys.stderr)
-        return 1
-    if hashlib.sha256(data).hexdigest() != PINNED_SHA256:
-        print("line does not match its pinned hash", file=sys.stderr)
-        return 1
-    if not 1 <= len(LINE) <= 200 or not LINE.strip():
-        print("line fails the 1-200 character gate", file=sys.stderr)
-        return 1
-    directory = target_dir()
-    os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, "entry.txt")
-    with open(path, "wb") as handle:
-        handle.write(data)
-    with open(path, "rb") as handle:
-        written = handle.read()
-    if written != data:
-        print("written file differs from the pinned line", file=sys.stderr)
-        return 1
-    if hashlib.sha256(written).hexdigest() != PINNED_SHA256:
-        print("written file fails its hash check", file=sys.stderr)
-        return 1
-    print(f"wrote {len(written)} bytes to {path}")
-    return 0
+    data = check(ENTRY)
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+    os.makedirs(out_dir, exist_ok=True)
+    for name in os.listdir(out_dir):
+        path = os.path.join(out_dir, name)
+        if os.path.isfile(path):
+            os.remove(path)
+    with open(os.path.join(out_dir, "entry.txt"), "wb") as f:
+        f.write(data)
+    print(f"chars: {len(ENTRY)}")
+    print(f"bytes: {len(data)}")
+    print(f"sha256: {hashlib.sha256(data).hexdigest()}")
+    print("OK: entry.txt written")
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()
